@@ -1,0 +1,39 @@
+name: Windows comparison
+on:
+  push:
+    branches: [compare-windows]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        sha: [d48fa20f59f91865f9ebd70959f0a5b7670c0057, b1453993a27dc309db5900db16ea3656bd5567f1]
+        copy: [1, 2]
+    env:
+      Game_POE2_BUILD: '1.0'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Check out
+        run: |
+          git init source
+          git -C source fetch --depth=1 https://github.com/${{ github.repository }}.git ${{ matrix.sha }}
+          if ($LASTEXITCODE) { throw 'Fetch failed' }
+          git -C source checkout --detach FETCH_HEAD
+          if ((git -C source rev-parse HEAD) -ne '${{ matrix.sha }}') { throw 'Wrong revision' }
+      - name: Build
+        working-directory: source
+        run: dotnet build tests/GameServer.Core.Tests -c Release
+      - name: Core four times
+        working-directory: source
+        run: |
+          foreach ($i in 1..4) {
+            dotnet test tests/GameServer.Core.Tests -c Release --no-build | Select-String -Pattern '^\s+Failed |^(Passed|Failed)!' | ForEach-Object { "RESULT ${{ matrix.sha }} run $i : $_" }
+          }
+          exit 0
